@@ -114,29 +114,27 @@
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
 
-        // Global Navigation
         window.showPage = (pageId) => {
             document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
             document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
             document.getElementById(pageId).classList.add('active');
         };
 
-        // --- DATABASE LISTENERS ---
         onValue(ref(db, '/'), (snapshot) => {
             const data = snapshot.val() || {};
-            renderAllData(data);
-        });
-
-        function renderAllData(data) {
             const history = data.history ? Object.values(data.history).reverse() : [];
             const users = data.users || {};
 
-            // Render History
+            // Render History with Safety Check
             document.getElementById('prizeTable').innerHTML = history.filter(h => h.action === "ROLL").map(h => `
-                <tr><td>${h.time}</td><td>${h.user}</td><td>#${h.roll}</td><td>${h.prize.toLocaleString()}</td></tr>
+                <tr>
+                    <td>${h.time}</td>
+                    <td>${h.user}</td>
+                    <td>#${h.roll}</td>
+                    <td>${(h.prize || 0).toLocaleString()}</td>
+                </tr>
             `).join('');
 
-            // Render Member Status & Balance
             let memberRows = "";
             let balanceRows = "";
             Object.keys(users).forEach(uid => {
@@ -146,19 +144,13 @@
             });
             document.getElementById('memberTable').innerHTML = memberRows;
             document.getElementById('balanceTable').innerHTML = balanceRows;
-        }
+        });
 
-        // --- ACTIONS ---
         window.adminDeposit = () => {
             const user = document.getElementById('targetUser').value.trim();
             const amt = parseInt(document.getElementById('depositAmt').value);
             if(!user) return alert("Enter Username");
-            
-            const userRef = ref(db, 'users/' + user);
-            onValue(userRef, (snapshot) => {
-                const current = snapshot.val()?.coins || 0;
-                update(userRef, { coins: current + amt });
-            }, { onlyOnce: true });
+            update(ref(db, 'users/' + user), { coins: amt });
             alert("Deposit Successful");
         };
 
@@ -172,7 +164,6 @@
 
         window.clearHistory = () => { if(confirm("Clear Cloud History?")) remove(ref(db, 'history')); };
 
-        // Initial Settings Render
         onValue(ref(db, 'gameConfig'), (snap) => {
             const config = snap.val() || { prizes: {1:5000,2:0,3:15000,4:0,5:0,6:30000}, odds: {1:1,2:1,3:1,4:1,5:1,6:1} };
             document.getElementById('oddsContainer').innerHTML = Object.keys(config.odds).map(n => `
@@ -184,7 +175,6 @@
                 <input type="number" class="prize-in" data-num="${n}" value="${config.prizes[n]}" style="width:100px"></div>
             `).join('');
         }, { onlyOnce: true });
-
     </script>
 </body>
 </html>

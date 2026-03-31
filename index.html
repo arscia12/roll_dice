@@ -24,12 +24,10 @@
         .btn-roll:active { transform: translateY(4px); box-shadow: 0 4px 0 #0f3ba1; }
         .btn-roll:disabled { background: #475569; box-shadow: none; opacity: 0.6; }
         #status-msg { margin-top: 25px; font-weight: 900; height: 30px; letter-spacing: 1px; font-size: 1.2rem; }
-        #flash-overlay { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 99; }
         #loginOverlay { position: fixed; inset: 0; background: var(--bg); z-index: 1000; display: flex; align-items: center; justify-content: center; }
     </style>
 </head>
 <body>
-    <div id="flash-overlay"></div>
     <div id="loginOverlay">
         <div class="game-card">
             <h2>PLAYER LOGIN</h2>
@@ -63,12 +61,14 @@
 
         <div class="prize-card" style="background:rgba(255,255,255,0.05); padding:25px; border-radius:28px; width:200px;">
             <h3 style="margin-top:0; color:var(--gold); text-align:center;">🏆 Prizes</h3>
-            <div style="display:flex; justify-content: space-between; padding:8px 0; border-bottom:1px solid #334155;"><span>⚀ 1</span> <span id="p-val-1">5,000</span></div>
-            <div style="display:flex; justify-content: space-between; padding:8px 0; border-bottom:1px solid #334155;"><span>⚁ 2</span> <span id="p-val-2">0</span></div>
-            <div style="display:flex; justify-content: space-between; padding:8px 0; border-bottom:1px solid #334155;"><span>⚂ 3</span> <span id="p-val-3">15,000</span></div>
-            <div style="display:flex; justify-content: space-between; padding:8px 0; border-bottom:1px solid #334155;"><span>⚃ 4</span> <span id="p-val-4">0</span></div>
-            <div style="display:flex; justify-content: space-between; padding:8px 0; border-bottom:1px solid #334155;"><span>⚄ 5</span> <span id="p-val-5">0</span></div>
-            <div style="display:flex; justify-content: space-between; padding:8px 0;"><span>⚅ 6</span> <span id="p-val-6">30,000</span></div>
+            <div id="prizeList">
+                <div style="display:flex; justify-content: space-between; padding:8px 0; border-bottom:1px solid #334155;"><span>⚀ 1</span> <span id="p-val-1">0</span></div>
+                <div style="display:flex; justify-content: space-between; padding:8px 0; border-bottom:1px solid #334155;"><span>⚁ 2</span> <span id="p-val-2">0</span></div>
+                <div style="display:flex; justify-content: space-between; padding:8px 0; border-bottom:1px solid #334155;"><span>⚂ 3</span> <span id="p-val-3">0</span></div>
+                <div style="display:flex; justify-content: space-between; padding:8px 0; border-bottom:1px solid #334155;"><span>⚃ 4</span> <span id="p-val-4">0</span></div>
+                <div style="display:flex; justify-content: space-between; padding:8px 0; border-bottom:1px solid #334155;"><span>⚄ 5</span> <span id="p-val-5">0</span></div>
+                <div style="display:flex; justify-content: space-between; padding:8px 0;"><span>⚅ 6</span> <span id="p-val-6">0</span></div>
+            </div>
         </div>
     </div>
 
@@ -94,12 +94,10 @@
         let cloudConfig = { prizes: {}, odds: {} };
         let userStats = { coins: 0, winnings: 0 };
 
-        // 1. Sync Prizes & Odds from Cloud
         onValue(ref(db, 'gameConfig'), (snap) => {
-            cloudConfig = snap.val() || { prizes: {1:5000,2:0,3:15000,4:0,5:0,6:30000}, odds: {1:1,2:1,3:1,4:1,5:1,6:1} };
+            cloudConfig = snap.val() || { prizes: {1:0,2:0,3:0,4:0,5:0,6:0}, odds: {1:1,2:1,3:1,4:1,5:1,6:1} };
             for(let i=1; i<=6; i++) {
-                const el = document.getElementById(`p-val-${i}`);
-                if(el) el.innerText = (cloudConfig.prizes[i] || 0).toLocaleString();
+                document.getElementById(`p-val-${i}`).innerText = (cloudConfig.prizes[i] || 0).toLocaleString();
             }
         });
 
@@ -110,36 +108,26 @@
             document.getElementById('displayId').innerText = id;
             document.getElementById('loginOverlay').style.display = 'none';
 
-            // 2. Sync User Data from Cloud
             onValue(ref(db, 'users/' + id), (snap) => {
                 userStats = snap.val() || { coins: 0, winnings: 0 };
                 document.getElementById('coinCount').innerText = userStats.coins;
                 document.getElementById('winTotal').innerText = (userStats.winnings || 0).toLocaleString();
             });
-
             update(ref(db, 'users/' + id), { lastSeen: new Date().toLocaleTimeString() });
-            push(ref(db, 'history'), { time: new Date().toLocaleTimeString(), user: id, action: "LOGGED IN", roll: "-", prize: 0 });
         };
 
         window.rollDice = () => {
             if (userStats.coins < 1) return alert("No coins left!");
-            
             const btn = document.getElementById('rollBtn');
             const cube = document.getElementById('cube');
             const status = document.getElementById('status-msg');
-            const flash = document.getElementById('flash-overlay');
 
             btn.disabled = true;
             update(ref(db, 'users/' + currentUser), { coins: userStats.coins - 1 });
             
-            status.innerText = "SHAKING...";
-            cube.style.transition = "none";
             cube.parentElement.classList.add('vibrate');
-
             setTimeout(() => {
                 cube.parentElement.classList.remove('vibrate');
-                cube.style.transition = "transform 2.5s cubic-bezier(0.1, 0.9, 0.2, 1.05)";
-                
                 const pool = [];
                 for (let n in cloudConfig.odds) for (let i=0; i<cloudConfig.odds[n]; i++) pool.push(parseInt(n));
                 const result = pool[Math.floor(Math.random() * pool.length)];
@@ -151,7 +139,7 @@
                 setTimeout(() => {
                     const prize = cloudConfig.prizes[result] || 0;
                     if(prize > 0) {
-                        update(ref(db, 'users/' + currentUser), { winnings: userStats.winnings + prize });
+                        update(ref(db, 'users/' + currentUser), { winnings: (userStats.winnings || 0) + prize });
                         status.innerText = `JACKPOT +${prize.toLocaleString()}!`;
                         status.style.color = "var(--win)";
                         confetti({ particleCount: 150, spread: 70 });
@@ -160,10 +148,16 @@
                         status.style.color = "var(--lose)";
                     }
                     
-                    push(ref(db, 'history'), { time: new Date().toLocaleTimeString(), user: currentUser, action: "ROLL", roll: result, prize: prize });
-                    flash.style.opacity = "1";
+                    // Fixed Log Logic
+                    push(ref(db, 'history'), { 
+                        time: new Date().toLocaleTimeString(), 
+                        user: currentUser, 
+                        action: "ROLL", 
+                        roll: result, 
+                        prize: prize 
+                    });
+                    
                     btn.disabled = false;
-                    setTimeout(() => flash.style.opacity = "0", 600);
                 }, 2500);
             }, 600);
         };
